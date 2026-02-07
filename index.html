@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Exam Desk | Comfort & Focus</title>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <!-- Tailwind Config for Custom Colors -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            blue: '#e0f2fe', // sky-100
+                            darkBlue: '#0f172a', // slate-900
+                            accent: '#f97316', // orange-500
+                            soft: '#64748b', // slate-500
+                        }
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'float': 'float 6s ease-in-out infinite',
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0)' },
+                            '50%': { transform: 'translateY(-10px)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body { margin: 0; overflow-x: hidden; font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        canvas { display: block; outline: none; }
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+        .label-point {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background: #f97316;
+            border-radius: 50%;
+            border: 2px solid white;
+            box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.3);
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            transition: opacity 0.3s;
+            z-index: 10;
+        }
+        .label-text {
+            position: absolute;
+            transform: translate(-50%, -150%);
+            background: rgba(15, 23, 42, 0.9);
+            color: white;
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            white-space: nowrap;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .label-container:hover .label-text, .show-labels .label-text {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+
+        // --- ICONS ---
+        const Icons = {
+            Thermometer: () => (
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/><path d="M15 2H9a4 4 0 0 0-4 4v10.54a6 6 0 1 0 12 0V6a4 4 0 0 0-4-4Z"/></svg>
+            ),
+            Wind: () => (
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/></svg>
+            ),
+            Clock: () => (
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            ),
+            Shield: () => (
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            ),
+            Tag: () => (
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><path d="M7 7h.01"/></svg>
+            ),
+            Layers: () => (
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>
+            ),
+            Smile: () => (
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+            ),
+            Snow: () => (
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/><path d="m20 16-4-4 4-4"/><path d="m4 8 4 4-4 4"/><path d="m16 4-4 4-4-4"/><path d="m8 20 4-4 4 4"/></svg>
+            )
+        };
+
+        // --- 3D COMPONENT ---
+        const DeskViewer = ({ heatOn, exploded, showLabels }) => {
+            const mountRef = React.useRef(null);
+            const sceneRef = React.useRef(null);
+            const cameraRef = React.useRef(null);
+            const deskPartsRef = React.useRef({ top: null, heater: null, box: null, button: null });
+            const particlesRef = React.useRef([]);
+            const heatLightRef = React.useRef(null);
+            const [labels, setLabels] = React.useState([]);
+
+            React.useEffect(() => {
+                // 1. Scene Setup
+                const scene = new THREE.Scene();
+                scene.background = new THREE.Color(0xf1f5f9); // Slate-100
+                sceneRef.current = scene;
+
+                const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+                camera.position.set(3, 2.5, 4);
+                camera.lookAt(0, 0.5, 0);
+                cameraRef.current = camera;
+
+                const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+                renderer.setSize(window.innerWidth, window.innerHeight * 0.7); // 70vh
+                renderer.shadowMap.enabled = true;
+                mountRef.current.appendChild(renderer.domElement);
+
+                // 2. Lighting
+                const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+                scene.add(ambientLight);
+
+                const dirLight = new THREE.DirectionalLight(0xffffff, 0.7);
+                dirLight.position.set(5, 10, 7);
+                dirLight.castShadow = true;
+                scene.add(dirLight);
+
+                // 3. Desk Construction
+                const deskGroup = new THREE.Group();
+                scene.add(deskGroup);
+
+                // Materials
+                const woodMat = new THREE.MeshStandardMaterial({ color: 0xd4a373, roughness: 0.6 });
+                const metalMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.3, metalness: 0.8 });
+                const heaterMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 });
+                const buttonMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
+                const activeHeatMat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.5 });
+
+                // Tabletop
+                const topGeo = new THREE.BoxGeometry(1.4, 0.05, 0.8);
+                const tableTop = new THREE.Mesh(topGeo, woodMat);
+                tableTop.position.y = 1.0;
+                tableTop.castShadow = true;
+                tableTop.receiveShadow = true;
+                deskGroup.add(tableTop);
+                deskPartsRef.current.top = tableTop;
+
+                // Legs
+                const legGeo = new THREE.CylinderGeometry(0.03, 0.03, 1, 16);
+                const legPositions = [
+                    { x: -0.6, z: -0.35 }, { x: 0.6, z: -0.35 },
+                    { x: -0.6, z: 0.35 }, { x: 0.6, z: 0.35 }
+                ];
+                
+                legPositions.forEach(pos => {
+                    const leg = new THREE.Mesh(legGeo, metalMat);
+                    leg.position.set(pos.x, 0.5, pos.z);
+                    leg.castShadow = true;
+                    deskGroup.add(leg);
+                });
+
+                // Heating Pad (Hidden underneath)
+                const heaterGeo = new THREE.BoxGeometry(1.0, 0.02, 0.5);
+                const heater = new THREE.Mesh(heaterGeo, heaterMat);
+                heater.position.set(0, 0.96, 0); // Just under the top
+                deskGroup.add(heater);
+                deskPartsRef.current.heater = heater;
+
+                // Control Box
+                const boxGeo = new THREE.BoxGeometry(0.15, 0.04, 0.15);
+                const ctrlBox = new THREE.Mesh(boxGeo, metalMat);
+                ctrlBox.position.set(0.5, 0.93, 0.3); // Under corner
+                deskGroup.add(ctrlBox);
+                deskPartsRef.current.box = ctrlBox;
+
+                // Button (On top)
+                const btnGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.01, 32);
+                const button = new THREE.Mesh(btnGeo, buttonMat);
+                button.position.set(0.55, 1.03, 0.3);
+                deskGroup.add(button);
+                deskPartsRef.current.button = button;
+
+                // Heat Light (The Glow)
+                const heatLight = new THREE.PointLight(0xf97316, 0, 2);
+                heatLight.position.set(0, 0.8, 0);
+                deskGroup.add(heatLight);
+                heatLightRef.current = heatLight;
+
+                // Heat Particles (Waves)
+                const particleCount = 40;
+                const pGeo = new THREE.SphereGeometry(0.015, 8, 8);
+                const pMat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0 });
+                
+                for(let i=0; i<particleCount; i++) {
+                    const p = new THREE.Mesh(pGeo, pMat.clone());
+                    p.position.set(
+                        (Math.random() - 0.5) * 0.8,
+                        0.8 + Math.random() * 0.5,
+                        (Math.random() - 0.5) * 0.4
+                    );
+                    p.userData = { 
+                        speed: 0.005 + Math.random() * 0.01, 
+                        initialY: 0.6 + Math.random() * 0.2,
+                        offset: Math.random() * Math.PI 
+                    };
+                    scene.add(p);
+                    particlesRef.current.push(p);
+                }
+
+                // Mouse Control Variables
+                let isDragging = false;
+                let previousMousePosition = { x: 0, y: 0 };
+                let rotationTargetY = 0;
+                
+                // Handlers
+                const onMouseDown = (e) => { isDragging = true; };
+                const onMouseUp = (e) => { isDragging = false; };
+                const onMouseMove = (e) => {
+                    if(isDragging) {
+                        const deltaMove = { x: e.offsetX - previousMousePosition.x, y: e.offsetY - previousMousePosition.y };
+                        rotationTargetY += deltaMove.x * 0.005;
+                    }
+                    previousMousePosition = { x: e.offsetX, y: e.offsetY };
+                };
+                
+                const onTouchStart = (e) => { 
+                    isDragging = true; 
+                    previousMousePosition = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                };
+                const onTouchMove = (e) => {
+                    if(isDragging) {
+                        const deltaMove = { 
+                            x: e.touches[0].clientX - previousMousePosition.x, 
+                            y: e.touches[0].clientY - previousMousePosition.y 
+                        };
+                        rotationTargetY += deltaMove.x * 0.005;
+                    }
+                    previousMousePosition = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                };
+
+                const canvas = renderer.domElement;
+                canvas.addEventListener('mousedown', onMouseDown);
+                canvas.addEventListener('mouseup', onMouseUp);
+                canvas.addEventListener('mousemove', onMouseMove);
+                canvas.addEventListener('touchstart', onTouchStart);
+                canvas.addEventListener('touchmove', onTouchMove);
+                canvas.addEventListener('touchend', onMouseUp);
+
+                // Define Label Points in 3D
+                const labelDefinitions = [
+                    { id: 'btn', text: 'Comfort Mode Button', objRef: 'button', offset: {x: 0, y: 0.05, z: 0} },
+                    { id: 'heater', text: 'Radiant Heating Pad', objRef: 'heater', offset: {x: 0, y: 0, z: 0} },
+                    { id: 'ctrl', text: 'Smart Control Unit (Sensor & Timer)', objRef: 'box', offset: {x: 0, y: -0.05, z: 0} },
+                ];
+
+                // Animation Loop
+                const animate = () => {
+                    requestAnimationFrame(animate);
+
+                    // Smooth Rotation
+                    deskGroup.rotation.y += (rotationTargetY - deskGroup.rotation.y) * 0.1;
+                    
+                    // Interaction: Exploded View Logic
+                    const targetTopY = exploded ? 1.4 : 1.0;
+                    const targetHeaterY = exploded ? 0.8 : 0.96;
+                    const targetButtonY = exploded ? 1.43 : 1.03;
+                    
+                    if (deskPartsRef.current.top) {
+                        deskPartsRef.current.top.position.y += (targetTopY - deskPartsRef.current.top.position.y) * 0.1;
+                    }
+                    if (deskPartsRef.current.heater) {
+                        deskPartsRef.current.heater.position.y += (targetHeaterY - deskPartsRef.current.heater.position.y) * 0.1;
+                    }
+                    if (deskPartsRef.current.button) {
+                        deskPartsRef.current.button.position.y += (targetButtonY - deskPartsRef.current.button.position.y) * 0.1;
+                    }
+
+                    // Heat Logic
+                    if (heatOn) {
+                        heatLightRef.current.intensity += (1.5 - heatLightRef.current.intensity) * 0.05;
+                        deskPartsRef.current.button.material.color.setHex(0xf97316); 
+                        deskPartsRef.current.button.material.emissive.setHex(0xffaa00);
+                        deskPartsRef.current.button.material.emissiveIntensity = 0.5;
+                        deskPartsRef.current.heater.material.emissive.setHex(0x551a00);
+                    } else {
+                        heatLightRef.current.intensity += (0 - heatLightRef.current.intensity) * 0.1;
+                        deskPartsRef.current.button.material.color.setHex(0xffffff); 
+                        deskPartsRef.current.button.material.emissive.setHex(0x000000);
+                        deskPartsRef.current.button.material.emissiveIntensity = 0;
+                        deskPartsRef.current.heater.material.emissive.setHex(0x000000);
+                    }
+
+                    // Particle Animation
+                    particlesRef.current.forEach(p => {
+                        if (heatOn) {
+                            p.position.y += p.userData.speed;
+                            p.material.opacity = Math.max(0, 1 - (p.position.y - 0.8) / 0.5) * 0.6;
+                            p.position.x += Math.sin(Date.now() * 0.002 + p.userData.offset) * 0.002;
+
+                            if (p.position.y > 1.4) {
+                                p.position.y = p.userData.initialY;
+                                p.material.opacity = 0;
+                            }
+                        } else {
+                            p.material.opacity = 0;
+                            p.position.y = p.userData.initialY;
+                        }
+                    });
+
+                    renderer.render(scene, camera);
+
+                    // Update Labels
+                    const newLabels = labelDefinitions.map(def => {
+                        const part = deskPartsRef.current[def.objRef];
+                        if(!part) return null;
+                        
+                        // Get world position
+                        const pos = new THREE.Vector3();
+                        part.getWorldPosition(pos);
+                        pos.x += def.offset.x;
+                        pos.y += def.offset.y;
+                        pos.z += def.offset.z;
+
+                        // Project to 2D
+                        pos.project(camera);
+                        const x = (pos.x * .5 + .5) * canvas.clientWidth;
+                        const y = (pos.y * -.5 + .5) * canvas.clientHeight;
+
+                        return { id: def.id, text: def.text, x, y };
+                    });
+                    setLabels(newLabels);
+                };
+
+                animate();
+
+                // Cleanup
+                return () => {
+                    if (mountRef.current) mountRef.current.removeChild(renderer.domElement);
+                    canvas.removeEventListener('mousedown', onMouseDown);
+                    canvas.removeEventListener('mouseup', onMouseUp);
+                };
+            }, [heatOn, exploded]);
+
+            return (
+                <div ref={mountRef} className="relative w-full h-[60vh] md:h-[70vh] cursor-move bg-gradient-to-b from-slate-50 to-slate-200 overflow-hidden">
+                     {/* Labels Overlay */}
+                     {showLabels && labels.map(label => (
+                        <div 
+                            key={label.id} 
+                            className="label-container show-labels" 
+                            style={{ position: 'absolute', left: label.x, top: label.y }}
+                        >
+                            <div className="label-point"></div>
+                            <div className="label-text">{label.text}</div>
+                        </div>
+                    ))}
+                </div>
+            );
+        };
+
+        // --- MAIN APP COMPONENT ---
+        const App = () => {
+            const [isHeatOn, setIsHeatOn] = React.useState(false);
+            const [isExploded, setIsExploded] = React.useState(false);
+            const [showLabels, setShowLabels] = React.useState(false);
+            const [timer, setTimer] = React.useState(600); // 10 minutes in seconds
+            const [showTimer, setShowTimer] = React.useState(false);
+
+            React.useEffect(() => {
+                let interval;
+                if (isHeatOn && timer > 0) {
+                    setShowTimer(true);
+                    interval = setInterval(() => {
+                        setTimer((prev) => prev - 1);
+                    }, 1000);
+                } else if (!isHeatOn) {
+                    setTimer(600);
+                    setShowTimer(false);
+                }
+                
+                if (timer === 0) {
+                    setIsHeatOn(false); // Auto shutoff
+                }
+
+                return () => clearInterval(interval);
+            }, [isHeatOn, timer]);
+
+            const formatTime = (seconds) => {
+                const mins = Math.floor(seconds / 60);
+                const secs = seconds % 60;
+                return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+            };
+
+            const toggleHeat = () => setIsHeatOn(!isHeatOn);
+            const toggleExploded = () => setIsExploded(!isExploded);
+            const toggleLabels = () => setShowLabels(!showLabels);
+
+            return (
+                <div className="min-h-screen text-slate-800">
+                    
+                    {/* NAV */}
+                    <nav className="fixed top-0 w-full z-50 glass-panel border-b border-slate-200">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                            <div className="flex justify-between items-center h-16">
+                                <div className="flex items-center gap-2">
+                                    <div className="w-8 h-8 bg-orange-500 rounded-lg flex items-center justify-center text-white">
+                                        <Icons.Wind />
+                                    </div>
+                                    <span className="font-bold text-xl tracking-tight text-slate-900">Smart Desk</span>
+                                </div>
+                                <div className="hidden md:flex space-x-8">
+                                    <a href="#features" className="text-slate-600 hover:text-orange-500 transition">Features</a>
+                                    <a href="#how-it-works" className="text-slate-600 hover:text-orange-500 transition">How it Works</a>
+                                    <a href="#cases" className="text-slate-600 hover:text-orange-500 transition">Use Cases</a>
+                                    <a href="#safety" className="text-slate-600 hover:text-orange-500 transition">Safety</a>
+                                </div>
+                                <button className="bg-slate-900 text-white px-4 py-2 rounded-full text-sm font-medium hover:bg-slate-800 transition">
+                                    Pre-Order
+                                </button>
+                            </div>
+                        </div>
+                    </nav>
+
+                    {/* HERO & 3D VIEWER */}
+                    <section className="relative pt-20 lg:pt-24 pb-12 overflow-hidden">
+                        
+                        {/* 3D Container */}
+                        <div className="relative w-full">
+                            <DeskViewer heatOn={isHeatOn} exploded={isExploded} showLabels={showLabels} />
+                            
+                            {/* Overlay UI Controls */}
+                            <div className="absolute bottom-6 left-1/2 transform -translate-x-1/2 flex flex-col items-center gap-4 w-full max-w-lg px-4">
+                                
+                                {/* Status Indicator */}
+                                {showTimer && (
+                                    <div className="glass-panel px-6 py-2 rounded-full flex items-center gap-3 text-orange-600 font-bold animate-fade-in shadow-lg">
+                                        <div className="w-2 h-2 rounded-full bg-orange-500 animate-pulse"></div>
+                                        <span>Heating Active</span>
+                                        <span className="text-slate-400">|</span>
+                                        <div className="flex items-center gap-2 bg-orange-50 px-2 py-0.5 rounded text-orange-700 font-mono">
+                                            <Icons.Clock />
+                                            {formatTime(timer)}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Control Bar */}
+                                <div className="glass-panel p-2 rounded-2xl flex flex-wrap justify-center gap-2 shadow-xl">
+                                    <button 
+                                        onClick={toggleHeat}
+                                        className={`flex items-center gap-2 px-6 py-3 rounded-xl font-semibold transition-all shadow-sm ${isHeatOn ? 'bg-orange-500 text-white ring-4 ring-orange-200' : 'bg-white text-slate-700 hover:bg-slate-50'}`}
+                                    >
+                                        <Icons.Wind />
+                                        {isHeatOn ? 'Turn Off' : 'Comfort Mode'}
+                                    </button>
+                                    
+                                    <button 
+                                        onClick={toggleExploded}
+                                        className={`p-3 rounded-xl transition-all border border-slate-200 flex items-center gap-2 ${isExploded ? 'bg-slate-200 text-slate-900' : 'bg-white text-slate-500 hover:text-slate-900'}`}
+                                        title="View Internal Components"
+                                    >
+                                        <Icons.Layers />
+                                        <span className="text-sm font-medium hidden sm:inline">Inside View</span>
+                                    </button>
+
+                                    <button 
+                                        onClick={toggleLabels}
+                                        className={`p-3 rounded-xl transition-all border border-slate-200 flex items-center gap-2 ${showLabels ? 'bg-slate-200 text-slate-900' : 'bg-white text-slate-500 hover:text-slate-900'}`}
+                                        title="Show Labels"
+                                    >
+                                        <Icons.Tag />
+                                        <span className="text-sm font-medium hidden sm:inline">Labels</span>
+                                    </button>
+                                </div>
+                                <p className="text-xs text-slate-400 font-medium bg-white/50 px-3 py-1 rounded-full backdrop-blur-sm">Interact: Click & Drag to Rotate</p>
+                            </div>
+
+                            {/* Hero Text Overlay (Desktop: Left, Mobile: Top) */}
+                            <div className="absolute top-4 left-4 md:top-12 md:left-12 max-w-sm pointer-events-none">
+                                <h1 className="text-4xl md:text-5xl font-extrabold text-slate-900 leading-tight mb-4 drop-shadow-sm">
+                                    Smart Comfort  <br />
+                                    <span className="text-orange-500">exam desk</span>
+                                </h1>
+                                <p className="text-lg text-slate-600 mb-6 font-medium glass-panel p-4 rounded-xl inline-block backdrop-blur-lg">
+                                    The inclusive exam desk with integrated heating for period pain relief and winter comfort.
+                                </p>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* PROBLEM / SOLUTION */}
+                    <section id="features" className="py-20 bg-white">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                            <div className="text-center mb-16">
+                                <h2 className="text-base text-orange-600 font-semibold tracking-wide uppercase">Core Features</h2>
+                                <p className="mt-2 text-3xl leading-8 font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+                                    Physiological Support Meets Academic Focus
+                                </p>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
+                                {/* Feature 1 */}
+                                <div className="relative group bg-slate-50 p-6 rounded-2xl border border-slate-100 hover:border-orange-200 transition duration-300">
+                                    <div className="p-3 rounded-lg inline-block bg-orange-100 text-orange-600 mb-4">
+                                        <Icons.Wind />
+                                    </div>
+                                    <h3 className="text-lg font-bold text-slate-900">Radiant Heating Pad</h3>
+                                    <p className="mt-2 text-base text-slate-500">
+                                        Hidden discreetly under the desktop. Provides gentle, silent warmth directly to the abdominal area to soothe cramps effectively.
+                                    </p>
+                                </div>
+
+                                {/* Feature 2 */}
+                                <div className="relative group bg-slate-50 p-6 rounded-2xl border border-slate-100 hover:border-blue-200 transition duration-300">
+                                    <div className="p-3 rounded-lg inline-block bg-blue-100 text-blue-600 mb-4">
+                                        <Icons.Shield />
+                                    </div>
+                                    <h3 className="text-lg font-bold text-slate-900">10-Minute Auto Timer</h3>
+                                    <p className="mt-2 text-base text-slate-500">
+                                        System runs for exactly 10 minutes then auto-shuts off. Ensures safety and allows students to focus without managing controls.
+                                    </p>
+                                </div>
+
+                                {/* Feature 3 */}
+                                <div className="relative group bg-slate-50 p-6 rounded-2xl border border-slate-100 hover:border-green-200 transition duration-300">
+                                    <div className="p-3 rounded-lg inline-block bg-green-100 text-green-600 mb-4">
+                                        <Icons.Thermometer />
+                                    </div>
+                                    <h3 className="text-lg font-bold text-slate-900">Smart Temp Sensor</h3>
+                                    <p className="mt-2 text-base text-slate-500">
+                                        Integrated sensors maintain a safe, comfortable 40°C (104°F). Prevents overheating while maximizing relief during long exams.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* HOW IT WORKS */}
+                    <section id="how-it-works" className="py-20 bg-slate-900 text-white">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                            <div className="mb-12 text-center md:text-left">
+                                <h2 className="text-3xl font-extrabold tracking-tight">Simple User Flow</h2>
+                                <p className="mt-2 text-slate-400">Designed for zero distraction.</p>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
+                                {[
+                                    { step: "01", title: "Touch", desc: "Student presses the subtle Comfort Button on the desk corner." },
+                                    { step: "02", title: "Activate", desc: "Heating pad gently warms up to therapeutic temperature in 30s." },
+                                    { step: "03", title: "Relief", desc: "Provides 10 minutes of consistent warmth to aid focus." },
+                                    { step: "04", title: "Auto-Off", desc: "System powers down automatically. Requires manual restart." }
+                                ].map((item, idx) => (
+                                    <div key={idx} className="border-t border-slate-700 pt-6">
+                                        <span className="text-4xl font-bold text-orange-500 opacity-50">{item.step}</span>
+                                        <h4 className="text-xl font-bold mt-2">{item.title}</h4>
+                                        <p className="mt-2 text-slate-400 text-sm leading-relaxed">{item.desc}</p>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* USE CASES */}
+                    <section id="cases" className="py-20 bg-slate-50">
+                         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                            <div className="text-center mb-12">
+                                <h2 className="text-3xl font-bold text-slate-900">Inclusive Design Use Cases</h2>
+                                <p className="mt-4 text-slate-600 max-w-2xl mx-auto">
+                                    Addressing real physical barriers to academic success.
+                                </p>
+                            </div>
+                            
+                            <div className="grid md:grid-cols-3 gap-8">
+                                <div className="bg-white p-8 rounded-2xl shadow-sm border border-slate-100">
+                                    <div className="w-12 h-12 bg-pink-100 rounded-full flex items-center justify-center text-pink-500 mb-6">
+                                        <Icons.Smile />
+                                    </div>
+                                    <h3 className="text-xl font-bold text-slate-900 mb-3">Period Comfort</h3>
+                                    <p className="text-slate-600 leading-relaxed">
+                                        Heat is a proven natural relief for menstrual cramps. This desk allows female students to manage pain discreetly without leaving the exam hall or using medication.
+                                    </p>
+                                </div>
+
+                                <div className="bg-white p-8 rounded-2xl shadow-sm border border-slate-100">
+                                    <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center text-blue-500 mb-6">
+                                        <Icons.Snow />
+                                    </div>
+                                    <h3 className="text-xl font-bold text-slate-900 mb-3">Winter Exams</h3>
+                                    <p className="text-slate-600 leading-relaxed">
+                                        Exam halls are notoriously cold in winter. Radiant heat keeps students warm, preventing shivering which breaks concentration and motor skills.
+                                    </p>
+                                </div>
+
+                                <div className="bg-white p-8 rounded-2xl shadow-sm border border-slate-100">
+                                    <div className="w-12 h-12 bg-amber-100 rounded-full flex items-center justify-center text-amber-500 mb-6">
+                                        <Icons.Clock />
+                                    </div>
+                                    <h3 className="text-xl font-bold text-slate-900 mb-3">Long Study Sessions</h3>
+                                    <p className="text-slate-600 leading-relaxed">
+                                        Ideal for libraries and study halls. Intermittent heat improves blood flow and reduces stiffness during multi-hour revision blocks.
+                                    </p>
+                                </div>
+                            </div>
+                         </div>
+                    </section>
+
+                    {/* SAFETY & COMPLIANCE */}
+                    <section id="safety" className="py-20 bg-white">
+                        <div className="max-w-4xl mx-auto px-4">
+                            <div className="bg-brand-darkBlue rounded-3xl p-8 md:p-12 text-white overflow-hidden relative">
+                                <div className="relative z-10">
+                                    <h2 className="text-2xl md:text-3xl font-bold mb-6 flex items-center gap-3">
+                                        <Icons.Shield /> Safety & Compliance
+                                    </h2>
+                                    <div className="grid md:grid-cols-2 gap-8 text-slate-300">
+                                        <ul className="space-y-4">
+                                            <li className="flex items-start gap-3">
+                                                <span className="text-green-400 mt-1">✓</span>
+                                                <span><strong>Low Voltage System:</strong> Operates on 12V DC power, eliminating risk of electric shock.</span>
+                                            </li>
+                                            <li className="flex items-start gap-3">
+                                                <span className="text-green-400 mt-1">✓</span>
+                                                <span><strong>No Exposed Elements:</strong> Heating foils are fully encapsulated within the desk structure.</span>
+                                            </li>
+                                            <li className="flex items-start gap-3">
+                                                <span className="text-green-400 mt-1">✓</span>
+                                                <span><strong>Silent Operation:</strong> Zero noise emission to maintain exam conditions.</span>
+                                            </li>
+                                        </ul>
+                                        <ul className="space-y-4">
+                                            <li className="flex items-start gap-3">
+                                                <span className="text-green-400 mt-1">✓</span>
+                                                <span><strong>Auto Shut-Off:</strong> Hardwired 10-minute limit prevents overheating or misuse.</span>
+                                            </li>
+                                            <li className="flex items-start gap-3">
+                                                <span className="text-green-400 mt-1">✓</span>
+                                                <span><strong>Institutional Look:</strong> Identical form factor to standard desks to avoid stigmatization.</span>
+                                            </li>
+                                        </ul>
+                                    </div>
+                                </div>
+                                <div className="absolute top-0 right-0 w-64 h-64 bg-orange-500 rounded-full filter blur-3xl opacity-10 transform translate-x-1/2 -translate-y-1/2"></div>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* INSTITUTIONAL CTA */}
+                    <section id="institutions" className="py-20 bg-blue-50 text-center">
+                        <div className="max-w-3xl mx-auto px-4">
+                            <h2 className="text-3xl font-bold text-slate-900 mb-6">Partnering with Progressive Institutions</h2>
+                            <p className="text-lg text-slate-600 mb-10">
+                                Create equitable testing environments today.
+                            </p>
+                            <div className="flex flex-col sm:flex-row justify-center gap-4">
+                                <button className="px-8 py-3 bg-slate-900 text-white rounded-lg font-semibold hover:bg-slate-800 shadow-lg transition">
+                                    Request School Brochure
+                                </button>
+                                <button className="px-8 py-3 bg-white text-slate-900 border border-slate-300 rounded-lg font-semibold hover:bg-slate-50 transition">
+                                    View Technical Specs
+                                </button>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* FOOTER */}
+                    <footer className="bg-white border-t border-slate-200 py-12">
+                        <div className="max-w-7xl mx-auto px-4 flex flex-col md:flex-row justify-between items-center text-slate-500 text-sm">
+                            <p>&copy; 2024 Smart Exam Desk Initiative. All rights reserved.</p>
+                            <div className="flex space-x-6 mt-4 md:mt-0">
+                                <a href="#" className="hover:text-slate-900">Privacy</a>
+                                <a href="#" className="hover:text-slate-900">Terms</a>
+                                <a href="#" className="hover:text-slate-900">Contact</a>
+                            </div>
+                        </div>
+                    </footer>
+
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
